@@ -1,0 +1,19 @@
+  epoch  1  train mse 0.8112  val MAE 0.5094
+  epoch  2  train mse 0.6566  val MAE 0.4958
+  epoch  3  train mse 0.6296  val MAE 0.4861
+  epoch  4  train mse 0.6076  val MAE 0.4780
+  epoch  5  train mse 0.5927  val MAE 0.4715
+  epoch  6  train mse 0.5814  val MAE 0.4704
+  epoch  7  train mse 0.5727  val MAE 0.4683
+  epoch  8  train mse 0.5694  val MAE 0.4711
+  epoch  9  train mse 0.5630  val MAE 0.4669
+  epoch 10  train mse 0.5565  val MAE 0.4663
+  epoch 11  train mse 0.5510  val MAE 0.4674
+  epoch 12  train mse 0.5437  val MAE 0.4647
+  epoch 13  train mse 0.5408  val MAE 0.4611
+  epoch 14  train mse 0.5339  val MAE 0.4802
+  epoch 15  train mse 0.5277  val MAE 0.4669
+  epoch 16  train mse 0.5245  val MAE 0.4732
+  epoch 17  train mse 0.5173  val MAE 0.4669
+  epoch 18  train mse 0.5133  val MAE 0.4721
+gru_s2: val MAE 0.4611 | test MAE 0.4145 RMSE 0.5818 | 18 epochs, 380.0 s

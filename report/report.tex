@@ -1,0 +1,302 @@
+\pdfsuppressptexinfo=-1 \pdfinfoomitdate=1 \pdftrailerid{}
+\documentclass[conference]{IEEEtran}
+\makeatletter
+\def\ps@headings{%
+\def\@oddhead{\mbox{}\scriptsize\rightmark \hfil \thepage}%
+\def\@evenhead{\scriptsize\thepage \hfil \leftmark\mbox{}}%
+\def\@oddfoot{}%
+\def\@evenfoot{}}
+\makeatother
+\pagestyle{empty}
+\usepackage{url}
+\usepackage{graphicx,subfigure}
+\usepackage{epstopdf}
+\usepackage{amsmath}
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+\usepackage{amssymb}
+\usepackage{amsthm}
+\usepackage{epsfig}
+\newtheorem{theorem}{Theorem}
+\renewcommand{\algorithmicrequire}{\textbf{Input:}}
+\renewcommand{\algorithmicensure}{\textbf{Output:}}
+\usepackage{amsfonts}
+\newtheorem{mydef}{Definition}[section]
+\usepackage{multirow}
+\usepackage{color}
+\usepackage{array}
+\usepackage{listings}
+\usepackage{hyperref}
+\usepackage[underline=true]{pgf-umlsd}
+\newcommand{\tabincell}[2]
+{\begin{tabular}
+		{@{}#1@{}}#2\end{tabular}}
+\usepackage{setspace}
+\renewcommand{\labelitemi}{$\vcenter{\hbox{\tiny$\bullet$}}$}
+
+\hyphenation{op-tical net-works semi-conduc-tor}
+
+% ---- added for this report ------------------------------------------------
+\usepackage{booktabs}
+\hypersetup{hidelinks, pdftitle={}, pdfauthor={}, pdfsubject={}, pdfkeywords={},
+            pdfcreator={}, pdfproducer={}}
+\definecolor{codegray}{RGB}{107,114,128}
+\definecolor{codeteal}{RGB}{13,148,136}
+\lstset{language=Python, basicstyle=\ttfamily\scriptsize, keywordstyle=\color{codeteal}\bfseries,
+        commentstyle=\color{codegray}\itshape, columns=fullflexible, keepspaces=true,
+        frame=tb, framerule=0.4pt, xleftmargin=2pt, aboveskip=6pt, belowskip=4pt,
+        captionpos=b, showstringspaces=false}
+\renewcommand{\lstlistingname}{Code}
+
+\begin{document}
+
+\title{Forecasting Household Electricity Consumption\\ with Deep Learning}
+
+\author{\IEEEauthorblockN{Redi Zypce}
+\IEEEauthorblockA{\textit{AIM 5007 Neural Networks and Deep Learning, Fall 2026} \\
+\textit{Yeshiva University}\\
+New York, NY, USA \\
+rzypce@mail.yu.edu}
+}
+
+\maketitle
+
+\begin{abstract}
+Given the last week of hourly electricity readings from one household, we forecast its consumption for each of the next 24 hours. We use four years of minute-level smart-meter data from a house near Paris (UCI dataset, 2.07 million readings), repair 1.25\% missing values that occur mostly as multi-hour outages, and train a ladder of models on a strict chronological split: two naive baselines, ridge regression, a 1D convolutional network, LSTM, GRU and a Transformer encoder. Models are selected on a validation period and scored once on the final five months. Every learned model beats the stronger naive baseline (repeat yesterday) by 10--14\% in mean absolute error (MAE), but the four neural architectures finish within 0.015\,kWh of each other and only slightly ahead of linear regression. The largest gains came from training choices rather than architecture: matching the training loss to the evaluation metric (L1 instead of MSE) and a two-week input window. The tuned GRU reaches a test MAE of 0.395\,kWh, 17.5\% below the naive baseline. We explain these results from first principles and identify evening behavior, not model capacity, as the remaining source of error.
+\end{abstract}
+
+\section{Introduction}
+Households use a large share of all electricity, yet a single home is one of the hardest loads to predict. A utility forecasting a city sees thousands of independent decisions average out into a smooth curve; a forecast for one home sees each decision directly---a kettle, a load of laundry, a late dinner. Day-ahead forecasts for a single home are still useful: they let a family shift heavy use to cheaper hours, let a home battery or solar system plan when to charge, and feed aggregate planning for the grid operator. Smart meters already record the data, so a model that works needs no new hardware.
+
+\textbf{Problem statement.} At midnight (or at any hour $t$), using the previous $W$ hours of consumption, predict the consumption of each of the next 24 hours. The default input is $W=168$ hours (one week), long enough to contain both the daily cycle and the weekday/weekend cycle. Accuracy is measured with MAE and root mean squared error (RMSE), in kWh, on a held-out final period that is never used to make any modelling decision.
+
+\textbf{Data.} We use the UCI \emph{Individual Household Electric Power Consumption} dataset~\cite{uci_dataset}: 2,075,259 one-minute readings from a single house near Paris, from December 2006 to November 2010. We aggregate it to 34,560 hourly values after repairing missing readings (Section~\ref{sec:data}).
+
+\textbf{Method.} We build a ladder of models in order of complexity, so each rung must justify itself against the one below: (i) naive forecasts that repeat the same hours of yesterday or of last week; (ii) ridge regression on the input window; (iii) a 1D convolutional network (CNN); (iv) recurrent networks, LSTM~\cite{hochreiter1997lstm} and GRU~\cite{cho2014gru}; and (v) a Transformer encoder~\cite{vaswani2017attention}. All models predict the full 24-hour vector at once. The data is split by time (train 2007--2009, validation January--June 2010, test July--November 2010), input scaling uses training statistics only, and every model is scored on exactly the same forecasts.
+
+\textbf{Results.} All learned models beat the stronger naive baseline (test MAE 0.478\,kWh) by 10--14\%. The neural architectures are within 0.015\,kWh of each other, and ridge regression is close behind. Tuning the GRU one setting at a time showed that the two changes that mattered were training with the L1 loss (the metric we are graded on) and a 336-hour window; the tuned GRU reaches 0.395\,kWh (17.5\% better than the baseline) and beats it in 22 of the 24 hours of the day. Training each network with three random seeds shows that most gaps between architectures are about the size of the seed-to-seed spread.
+
+\textbf{Contributions.} (1) A leakage-free, fair evaluation protocol for comparing window lengths and architectures on one household; (2) a controlled comparison of five model families under the same protocol, with seed variation reported; (3) an explanation, supported by a diagnostic, of why MSE training produces flat forecasts and why the L1 loss fixes the metric we care about; and (4) a public, reproducible implementation with every intermediate result saved.
+
+\section{Related Work}
+\textbf{Statistical forecasting.} The classical toolbox includes naive and seasonal-naive forecasts, exponential smoothing and ARIMA models~\cite{hyndman2021fpp}. Seasonal-naive methods are strong for load data because human routines repeat daily and weekly; they need no training and are hard to beat for a single home. ARIMA-type models are interpretable and data-efficient but assume (after differencing) linear dynamics and handle multiple seasonalities and abrupt behavior changes poorly. Hong and Fan~\cite{hong2016probabilistic} review the load forecasting literature and stress that most of it targets aggregated loads, where noise averages out; household-level forecasting remains much harder.
+
+\textbf{Recurrent networks for household load.} Kong \emph{et al.}~\cite{kong2019lstm} applied LSTM networks to short-term forecasting of individual residential customers and found that they outperform conventional benchmarks, while noting that single-household load is highly volatile. On the same UCI dataset we use, Marino \emph{et al.}~\cite{marino2016building} compared a standard LSTM with an LSTM sequence-to-sequence model at one-minute and one-hour resolution, and Kim and Cho~\cite{kim2019cnnlstm} combined convolutional feature extraction with an LSTM. Recurrent models suit the task because they carry a memory of recent usage, but they train sequentially and can be unstable on long windows~\cite{pascanu2013difficulty}.
+
+\textbf{Convolutional and attention models.} Temporal convolutional networks match or beat recurrent networks on many sequence tasks while training in parallel~\cite{bai2018tcn}. Transformers~\cite{vaswani2017attention} let every output attend to any past step directly, and forecasting variants such as the Temporal Fusion Transformer~\cite{lim2021tft} and PatchTST~\cite{nie2023patchtst} add covariates and patching. N-BEATS~\cite{oreshkin2020nbeats} showed that a deep stack of fully connected blocks can be competitive without recurrence or attention. These models are flexible but data-hungry.
+
+\textbf{Simple models remain strong.} Zeng \emph{et al.}~\cite{zeng2023transformers} showed that a one-layer linear model outperforms several Transformer forecasters on standard long-horizon benchmarks, a reminder to always include a linear baseline. Probabilistic methods such as DeepAR~\cite{salinas2020deepar} predict a distribution rather than a single number, which matters when the target is as noisy as one household.
+
+Our work sits between these lines: we compare the main families under one controlled protocol on a single household and ask which design choices, beyond architecture, actually move the error.
+
+\section{Our Solution}
+
+\subsection{Description of Dataset}\label{sec:data}
+\textbf{Source.} The UCI dataset~\cite{uci_dataset} contains one reading per minute from December 16, 2006 to November 26, 2010: global active power (kW), reactive power, voltage, current intensity and three sub-meters (kitchen, laundry room, water heater and air conditioner). We forecast global active power, i.e., the whole house. Averaging kW over an hour gives the energy used in that hour in kWh.
+
+\textbf{Missing values.} 25,979 minutes (1.25\%) are missing, marked by \texttt{?}. They are not random blips: after linear interpolation of all gaps of at most 60 minutes, 25,151 minutes (97\% of the missing data) were still empty, because they belong to outages lasting hours to days---the longest spans several days. Drawing a straight line across a multi-day gap would erase several evening peaks and invent a flat, unrealistic stretch.
+
+\textbf{Preprocessing.} We therefore use a two-tier repair. (1) Gaps up to 60 minutes are linearly interpolated. (2) Longer gaps are filled with the value at the same minute one week earlier (repeating up to four weeks back), which keeps the household's weekly routine. (3) Minutes are averaged into hours, and the partial first and last days are dropped, leaving 34,560 hourly values (December 17, 2006 to November 25, 2010; exactly 1,440 days). (4) Hour of day and day of week are encoded as sine/cosine pairs, e.g., $\sin(2\pi h/24)$ and $\cos(2\pi h/24)$, so that 23:00 and 00:00 are neighbors rather than 23 units apart. (5) Consumption is z-scored with the mean and standard deviation of the training period only; using statistics from later years would leak information about the test period into the inputs. Each model input is therefore a $W\times5$ matrix (scaled kWh plus four calendar features), and the target is a 24-vector of kWh.
+
+\textbf{Insights.} Fig.~\ref{fig:heatmap} shows average use by weekday and hour over the training years. Two patterns dominate: a strong daily cycle, from about 0.4\,kWh at night to an evening peak around 20:00 (up to 2.25\,kWh on average), and a weekly cycle, with weekend use 22\% higher than on weekdays and a pronounced weekend midday peak. These patterns explain why a one-week window and calendar features are natural choices, and why naive forecasts that repeat yesterday or last week are serious baselines. The distribution is highly skewed: the mean hourly value is 1.09\,kWh, the 99th percentile 3.92\,kWh, and in the test period the median (0.61\,kWh) is far below the mean (0.91\,kWh). This skew turns out to matter for the choice of loss (Section~\ref{sec:debug}).
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{../figures/fig_heatmap.pdf}
+\caption{Average hourly consumption by weekday and hour of day (training years 2007--2009). Evening peaks and busy weekend middays are the two repeating patterns models must learn.}
+\label{fig:heatmap}
+\end{figure}
+
+\textbf{Split.} A forecast origin $t$ is the first predicted hour; its input is hours $[t-W, t)$ and its target hours $[t, t+24)$. Every hour is an origin (stride 1). An origin is assigned to the split that contains its last target hour: training until December 31, 2009 (26,305 forecasts), validation January--June 2010 (4,321) and test July 1 to November 25, 2010 (3,529). The test period is used once, for the final numbers.
+
+\subsection{Machine Learning Algorithms}
+\textbf{Formulation.} Each model is a function $f_\theta:\mathbb{R}^{W\times5}\to\mathbb{R}^{24}$ that maps the input window to the next day. All models are \emph{direct multi-output}: they emit all 24 hours at once rather than feeding their own predictions back in, so errors do not compound along the horizon. Table~\ref{tab:models} summarizes the designs.
+
+\textbf{Baselines.} \emph{Naive-day} repeats the same 24 hours of the previous day and \emph{naive-week} those of the previous week. They encode the two dominant cycles with zero parameters; any learned model must beat them to be worth deploying. \emph{Ridge regression} ($\alpha=1$) maps the flattened window ($168\times5=840$ inputs) to 24 outputs. It can learn any fixed weighting of past hours---including blends of yesterday and last week---but no interactions.
+
+\textbf{1D CNN.} Two convolutional layers (64 channels, kernel 5, ReLU) learn local patterns such as the shape of a morning ramp, regardless of when they occur. Adaptive average pooling compresses any window length into 24 slots, followed by dropout and a linear layer to 24 outputs. Convolutions are appropriate because consumption has strong local structure and the same shapes recur at different times.
+
+\textbf{LSTM and GRU.} Two stacked recurrent layers (64 units, dropout 0.1 between layers) read the window hour by hour; the final hidden state, which summarizes the whole week, passes through dropout and a linear layer. Gated cells~\cite{hochreiter1997lstm,cho2014gru} decide what to remember, which suits a signal whose relevant history (yesterday, same day last week) lies at known but distant lags. The GRU has fewer gates and parameters than the LSTM.
+
+\textbf{Transformer encoder.} Each hour's 5 features are projected to 64 dimensions and a learned position embedding is added; two encoder layers (4 attention heads, feed-forward size 128, dropout 0.1) let every hour attend directly to any other hour, e.g., the same hour one week earlier, without passing through 168 recurrent steps. The representation of the last hour feeds a linear layer with 24 outputs.
+
+\begin{table}[t]
+\centering
+\caption{Model designs (default window $W=168$\,h)}
+\label{tab:models}
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}lp{4.55cm}r@{}}
+\toprule
+Model & Structure & Params \\
+\midrule
+Naive-day/week & Repeat the day starting at $t{-}24$ ($t{-}168$) & 0 \\
+Ridge & 840 inputs $\to$ 24 outputs, $\alpha{=}1$ & 20,184 \\
+1D CNN & Conv(5$\to$64,k5)--ReLU--Conv(64,k5)--ReLU--Pool(24)--Dropout--Linear & 59,096 \\
+LSTM & 2 layers $\times$ 64 units, last state $\to$ Linear & 53,016 \\
+GRU & 2 layers $\times$ 64 units, last state $\to$ Linear & 40,152 \\
+Transformer & Linear(5$\to$64)+pos.\ emb., 2 enc.\ layers, 4 heads, FF 128 & 79,640 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Loss and metrics.} The default training loss is the MSE of the scaled targets. We report MAE (average absolute error in kWh, the headline metric because it is in the units a household understands and is not dominated by a few spikes) and RMSE (which penalizes large misses more). Model selection always uses validation MAE.
+
+\subsection{Implementation Details}
+\textbf{Tools.} Python 3.13 with PyTorch 2.15~\cite{paszke2019pytorch} for the networks, scikit-learn 1.7~\cite{pedregosa2011sklearn} for ridge regression, and pandas/NumPy for data handling. All models train on a CPU (14-core laptop, 2 threads per run, up to 7 runs in parallel); training a network takes 5--15 minutes.
+
+\textbf{Training.} Adam~\cite{kingma2015adam} with learning rate $10^{-3}$, batch size 256, gradient-norm clipping at 1.0 (a standard guard against exploding gradients in recurrent networks~\cite{pascanu2013difficulty}), and dropout 0.1~\cite{srivastava2014dropout}. After every epoch the model is scored on the validation set; training stops when validation MAE has not improved by at least $10^{-4}$ for 5 epochs (maximum 25), and the weights from the best epoch are restored~\cite{prechelt1998early}. Seeds are fixed, so every run is reproducible; the main models are additionally trained with seeds 1 and 2 to measure run-to-run variation.
+
+\textbf{A fair comparison across window lengths.} A model with a 336-hour window cannot make its first forecast until two weeks into the data, while a 24-hour model can start on day two. If each model used all origins it could, the two would be scored on different hours and the comparison would mix model quality with test-period difficulty. We therefore start every split at hour 336 for all models, so every model and every window length is scored on exactly the same 3,529 test forecasts (Code~\ref{lst:split}).
+
+\begin{lstlisting}[caption={Chronological split, shared origins (\texttt{src/dataset.py}).}, label={lst:split}]
+def split_origins(index):
+    # same first origin (336) for every window length
+    t = np.arange(MAX_WINDOW, len(index) - HORIZON + 1)
+    first = index[t]                  # first target hour
+    last = index[t + HORIZON - 1]     # last target hour
+    return {
+      "train": t[last <= TRAIN_END],
+      "val":   t[(first > TRAIN_END) & (last <= VAL_END)],
+      "test":  t[first > VAL_END]}
+\end{lstlisting}
+
+\textbf{Hyperparameter tuning.} We tuned the GRU, the smallest and fastest network, whose validation MAE was within 0.002\,kWh of the best network, changing one setting at a time from the default and comparing validation MAE (Table~\ref{tab:tuning}): window length (24, 72, 168, 336\,h), hidden size (128), learning rate ($3\times10^{-4}$), dropout (0.3) and the loss (L1). The two settings that helped were then combined; because a 336-hour model takes about twice as long per epoch, the combined runs used at most 20 epochs with patience 4 (both were stopped early by patience, at 19 and 12 epochs). A full grid search was not run; interactions between settings are therefore untested.
+
+\begin{table}[t]
+\centering
+\caption{GRU tuning, one change at a time (validation MAE, kWh; $\Delta$ vs.\ default, negative is better)}
+\label{tab:tuning}
+\begin{tabular}{@{}lrr@{}}
+\toprule
+Change from default & Val MAE & $\Delta$ \\
+\midrule
+None (default GRU) & 0.4655 & -- \\
+\midrule
+Window 24\,h & 0.4658 & +0.0003 \\
+Window 72\,h & 0.4672 & +0.0017 \\
+Window 336\,h & 0.4604 & $-$0.0051 \\
+Hidden size 128 & 0.4709 & +0.0054 \\
+Learning rate $3\times10^{-4}$ & 0.4659 & +0.0004 \\
+Dropout 0.3 & 0.4683 & +0.0028 \\
+L1 loss instead of MSE & 0.4585 & $-$0.0069 \\
+\midrule
+\textbf{Window 336\,h + L1 (final)} & 0.4576 & $-$0.0079 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\vspace{2pt}\noindent\textit{Debugging: what went wrong and how it was fixed.}\label{sec:debug}\par\vspace{2pt}
+\textbf{Problem 1: missing data was not random.} \emph{Observed:} after interpolating gaps of up to an hour, 25,151 of the 25,979 missing minutes were still empty. \emph{Cause:} 97\% of the missing data comes from long outages, not short sensor blips. \emph{Fix:} fill long gaps with the same minute one week earlier, which preserves daily and weekly shape instead of drawing a flat line across several evenings (Section~\ref{sec:data}).
+
+\textbf{Problem 2: the networks memorized the training years.} \emph{Observed:} for the default GRU, training loss fell steadily from 0.80 to 0.52 (scaled MSE) while validation MAE stopped improving after epoch 10 (Fig.~\ref{fig:curves}). \emph{Cause:} about 26,000 overlapping training windows from one house are little data for networks with 40--80 thousand parameters; past a point the network learns the quirks of 2007--2009 rather than the routine. \emph{Fix:} early stopping on validation MAE with best-weight restore, which picks the epoch circled in Fig.~\ref{fig:curves}. Adding capacity made it worse: doubling the hidden size raised validation MAE by 0.005, and more dropout (0.3) did not help either. The networks were therefore kept small.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{../figures/fig_learning_curves.pdf}
+\caption{Default GRU. Training loss keeps falling while validation error flattens and turns up: the model starts memorizing. Early stopping keeps the circled epoch.}
+\label{fig:curves}
+\end{figure}
+
+\textbf{Problem 3: trained on one error, graded on another.} \emph{Observed:} forecasts were too flat. For the 336-hour GRU trained with MSE, the standard deviation of its forecasts was 0.47\,kWh against 0.72\,kWh for the real data; in the quietest half of test hours it predicted 0.65\,kWh on average when the truth was 0.36\,kWh, and in the busiest 10\% it predicted 1.43 against 2.48\,kWh. \emph{Cause:} for an uncertain target, the prediction that minimizes expected squared error is the conditional \emph{mean}, while the one that minimizes expected absolute error is the conditional \emph{median}~\cite{gneiting2011point}. Household load is right-skewed: rare spikes pull the mean far above the typical value (test median 0.61 vs.\ mean 0.91\,kWh). An MSE-trained model hedges toward the mean, over-forecasting the many quiet hours, which costs MAE. \emph{Fix:} train with the L1 loss, i.e., directly on the metric we report. The L1 model's forecasts sit much closer to the quiet hours (0.55\,kWh vs.\ 0.65 for MSE, against a true 0.36; Fig.~\ref{fig:flat}), and their spread grows from 0.47 to 0.54\,kWh; validation MAE fell from 0.4655 to 0.4585 for the 168-hour GRU and from 0.4604 to 0.4576 for the 336-hour GRU. As theory predicts, RMSE moves the other way (Section~\ref{sec:comparison}).
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{../figures/fig_flatness.pdf}
+\caption{Mean forecast for each tenth of test hours, sorted by actual consumption. The MSE-trained GRU over-forecasts quiet hours and under-forecasts peaks; L1 training pulls the quiet hours toward the diagonal; both still under-forecast the rarest peaks.}
+\label{fig:flat}
+\end{figure}
+
+\textbf{The training loop.} Code~\ref{lst:train} shows the core of training: clipped Adam steps on the chosen loss, then early stopping on validation MAE.
+
+\begin{lstlisting}[caption={Training step and early stopping (\texttt{src/train.py}, shortened).}, label={lst:train}]
+loss_fn = l1_loss if args.loss == "l1" else mse_loss
+for epoch in range(1, args.epochs + 1):
+    for X, Y in batches(X_train, Y_scaled):
+        loss = loss_fn(net(X), Y)
+        optimizer.zero_grad(); loss.backward()
+        clip_grad_norm_(net.parameters(), 1.0)
+        optimizer.step()
+    val_mae = mae(predict(net, X_val), Y_val)
+    if val_mae < best - 1e-4:      # improvement
+        best, wait = val_mae, 0
+        best_state = copy(net.state_dict())
+    else:
+        wait += 1
+        if wait >= args.patience: break
+net.load_state_dict(best_state)    # keep best epoch
+\end{lstlisting}
+
+\section{Comparison}\label{sec:comparison}
+\textbf{Between our models.} Table~\ref{tab:results} reports validation and test errors. For the networks, the main columns are seed 0 (the run used for selection) and the last column gives the mean and standard deviation of test MAE over seeds 0, 1 and 2.
+
+\begin{table*}[t]
+\centering
+\caption{Results on the same forecasts for every model (kWh). Best model chosen by validation MAE. Gain is the test-MAE reduction vs.\ naive-day, the stronger baseline on test.}
+\label{tab:results}
+\begin{tabular}{@{}lrrrrrc@{}}
+\toprule
+Model & Params & Val MAE & Test MAE & Test RMSE & Gain vs.\ naive & Test MAE, 3 seeds (mean $\pm$ sd) \\
+\midrule
+Naive-day (yesterday) & 0 & 0.615 & 0.478 & 0.733 & -- & -- \\
+Naive-week (last week) & 0 & 0.579 & 0.524 & 0.786 & $-$9.7\% & -- \\
+\midrule
+Ridge regression & 20,184 & 0.467 & 0.428 & 0.584 & +10.5\% & -- \\
+\midrule
+1D CNN & 59,096 & 0.468 & 0.423 & 0.584 & +11.4\% & 0.417 $\pm$ 0.006 \\
+LSTM & 53,016 & 0.463 & 0.424 & 0.586 & +11.4\% & 0.416 $\pm$ 0.008 \\
+GRU & 40,152 & 0.466 & 0.413 & 0.583 & +13.6\% & 0.415 $\pm$ 0.003 \\
+Transformer & 79,640 & 0.464 & 0.409 & 0.581 & +14.4\% & 0.411 $\pm$ 0.001 \\
+\textbf{GRU, tuned (336\,h, L1)} & 40,152 & \textbf{0.458} & \textbf{0.395} & 0.591 & +17.5\% & 0.394 $\pm$ 0.001 \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{../figures/fig_week.pdf}
+\caption{One test week (October 4--10, 2010) of true day-ahead forecasts issued at midnight. The tuned GRU follows the daily rhythm but, like any point forecast, cannot know exactly when the evening spike will happen.}
+\label{fig:week}
+\end{figure*}
+
+Five observations follow. \emph{First, the baseline is a hard bar.} The two naive methods even swap places between periods: last week is better on validation (0.579 vs.\ 0.615) and yesterday is better on test (0.478 vs.\ 0.524). We compare against the one that is better on test, which is the conservative choice. Every learned model still beats it by 10--14\%.
+
+\emph{Second, architecture barely matters here.} CNN, LSTM, GRU and Transformer finish within 0.015\,kWh of each other on test, and their validation errors are within 0.005. The seed study shows that the test MAE of a single network moves by up to 0.008\,kWh (one standard deviation) when only the random seed changes; averaged over seeds the four networks span 0.411--0.417\,kWh, so their ranking is not reliable, whereas the tuned GRU (0.394 $\pm$ 0.001) is ahead of all of them by more than the seed noise. The reason is the data, not the networks: one week of history already contains the daily and weekly cycles that any of these models can learn, and what remains is largely individual behavior---whether dinner is at 19:00 or 21:00---which no past-load-only model can know. Ridge regression is within about 0.02\,kWh of the networks for the same reason: most of the predictable signal is a weighted blend of recent days, which is linear, consistent with the findings of Zeng \emph{et al.}~\cite{zeng2023transformers}.
+
+\emph{Third, training choices beat architecture.} The two largest improvements in the whole study came from the loss and the window (Table~\ref{tab:tuning}), not from switching model families. A 336-hour window gives the model two examples of each weekday, which makes the weekly pattern easier to separate from one-off events; shorter windows (24 or 72\,h) were no better than one week.
+
+\emph{Fourth, the MAE/RMSE trade-off is expected.} The L1-trained GRU has the best test MAE (0.395) but a higher RMSE (0.591) than the MSE-trained networks (0.58). Predicting the median lowers typical errors but gives up on the rare spikes that dominate squared error. If a user cared most about peaks (e.g., to size a battery), MSE or a quantile loss would be the better objective.
+
+\emph{Fifth, the error follows human activity.} Fig.~\ref{fig:hour} breaks test MAE down by hour of day. Error is lowest at night (0.17\,kWh at 05:00) and highest in the evening (0.57\,kWh at 21:00), when the household is active and its choices are least predictable. The tuned GRU beats naive-day in 22 of 24 hours; the two exceptions (01:00 and 07:00) are ties within 0.004\,kWh. The 07:00 spike is the morning routine, whose exact start varies from day to day. Across the horizon, error rises only modestly, from 0.33\,kWh one hour ahead to 0.39\,kWh 24 hours ahead, because the daily cycle makes the far end of the day about as predictable as the near end. Fig.~\ref{fig:week} shows a typical week: the model captures the rhythm and the size of the daily peaks, but smooths their exact timing.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{../figures/fig_error_by_hour.pdf}
+\caption{Test MAE by hour of day. Night is easy for every model; evening peaks remain the hardest hours.}
+\label{fig:hour}
+\end{figure}
+
+\textbf{With existing work.} Published results on this dataset are not directly comparable to ours. Marino \emph{et al.}~\cite{marino2016building} and Kim and Cho~\cite{kim2019cnnlstm} use the same house but different resolutions, horizons, train/test splits, inputs (Kim and Cho also use the sub-meter and electrical variables) and metrics. We therefore do not rank our numbers against theirs. Qualitatively our findings agree with Kong \emph{et al.}~\cite{kong2019lstm} that recurrent networks beat simple benchmarks for individual households, and with Zeng \emph{et al.}~\cite{zeng2023transformers} that a well-specified linear model is a strong competitor to Transformers. Our protocol is deliberately strict: a chronological split, scaling on training data only, the same forecast origins for every model, selection on validation only and a conservative baseline. Numbers from such a protocol are usually less flattering than those from random splits, but they reflect what a deployed forecaster would achieve.
+
+\section{Future Directions}
+Given 6--12 more months, we would attack the error that the current inputs cannot explain.
+
+\textbf{Exogenous information (months 1--3).} Evening peaks and seasonal heating depend on temperature, daylight, school holidays and public holidays. Adding hourly weather from a nearby station, sunrise/sunset times and a French holiday calendar is the most direct way to explain the residual error in Fig.~\ref{fig:hour}. The sub-meters (kitchen, laundry, water heater) could also be forecast jointly as auxiliary targets, which might help the model learn which appliance drives each peak.
+
+\textbf{Probabilistic forecasts (months 2--5).} A single number is the wrong output for a target this noisy. Training quantile outputs with the pinball loss, or a distributional model such as DeepAR~\cite{salinas2020deepar}, would give a range (e.g., 10th--90th percentile) that a battery or demand-response system can act on, and would settle the MAE/RMSE tension by predicting both the median and the tail.
+
+\textbf{Many households (months 4--8).} One house gives about 26,000 training windows. Training a single global model on thousands of homes---for example a public multi-household smart-meter collection---and then fine-tuning it per household would give networks the data they need, test whether the model generalizes beyond one family, and help new homes with little history.
+
+\textbf{Stronger search and newer models (months 6--12).} Replace one-at-a-time tuning with a joint Bayesian search over window, loss, capacity and regularization, with several seeds per setting and ensembling across seeds. Evaluate forecasting-specific architectures such as N-BEATS~\cite{oreshkin2020nbeats}, PatchTST~\cite{nie2023patchtst} and the Temporal Fusion Transformer~\cite{lim2021tft}, which handles known future inputs such as calendars and weather forecasts. Finally, retrain on a rolling basis to follow slow changes in the household's habits.
+
+\section{Conclusion}
+We built a complete day-ahead forecasting pipeline for one household: a two-tier repair of 1.25\% missing data dominated by long outages, a chronological split with training-only scaling and shared forecast origins, and a ladder of five model families. Every learned model beats the strongest naive baseline by 10--14\% in MAE. The best model, a two-layer GRU with a two-week window trained with the L1 loss, reaches 0.395\,kWh test MAE, 17.5\% below repeating yesterday.
+
+Which technique is most suitable? For this problem a small recurrent network is a good choice, but the honest answer is that the architecture matters much less than the setup: the four networks are separated by about the run-to-run noise, and ridge regression is not far behind. The decisions that mattered were evaluating fairly, matching the loss to the metric and giving the model two weeks of history. Is the problem solved? Partly. Nights and the daily rhythm are forecast well; evening peaks, which depend on individual choices, are not. Further improvements are more likely to come from new information---weather, holidays, appliance-level signals and data from many homes---and from probabilistic outputs, than from a larger network trained on past load alone.
+
+\section*{Code Availability}
+All code, training logs, per-run results, tables and figures are available at \url{https://github.com/RediZypce/household-load-forecasting}.
+
+\bibliographystyle{IEEEtran}
+\bibliography{references}
+
+\end{document}

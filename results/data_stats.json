@@ -1,0 +1,11 @@
+{
+  "minutes": 2075259,
+  "missing_minutes": 25979,
+  "missing_pct": 1.25,
+  "long_gap_minutes": 25151,
+  "hours": 34560,
+  "start": "2006-12-17 00:00:00",
+  "end": "2010-11-25 23:00:00",
+  "kwh_mean": 1.089,
+  "kwh_p99": 3.92
+}

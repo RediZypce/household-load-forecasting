@@ -1,0 +1,11 @@
+key,change,epochs,val_mae,delta_val_mae,test_mae,test_rmse
+gru,"Default (168 h, 64 units, lr 1e-3, dropout 0.1, MSE)",15,0.4655,0.0,0.4129,0.5825
+gru_w24,Window 24 h,24,0.4658,0.0003,0.4204,0.5865
+gru_w72,Window 72 h,13,0.4672,0.0017,0.4131,0.5761
+gru_w336,Window 336 h,13,0.4604,-0.0051,0.4096,0.576
+tune_l1,L1 loss instead of MSE,12,0.4585,-0.0069,0.3938,0.587
+tune_h128,Hidden size 128,15,0.4709,0.0054,0.4184,0.5973
+tune_lr3e-4,Learning rate 3e-4,25,0.4659,0.0004,0.412,0.5751
+tune_do03,Dropout 0.3,15,0.4683,0.0028,0.4174,0.5818
+gru_final_mse,"Window 336 h + MSE (20 ep, patience 4)",12,0.4604,-0.0051,0.4096,0.576
+gru_final,"Window 336 h + L1 (20 ep, patience 4)",19,0.4576,-0.0079,0.3945,0.5913

@@ -1,0 +1,1 @@
+naive_week: val MAE 0.5786 | test MAE 0.5242 RMSE 0.7864 | - epochs, 0.0 s

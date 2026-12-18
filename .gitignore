@@ -1,0 +1,18 @@
+# raw and derived data (download with src/download_data.py, rebuild with src/prepare_data.py)
+data/*.zip
+data/*.txt
+data/*.parquet
+
+# Python / OS / editor
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+.DS_Store
+
+# LaTeX build files
+report/*.aux
+report/*.bbl
+report/*.blg
+report/*.log
+report/*.out
+report/*.synctex.gz

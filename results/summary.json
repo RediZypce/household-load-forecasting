@@ -1,0 +1,9 @@
+{
+ "best_by_val": "gru_final",
+ "best_test_mae": 0.39451631903648376,
+ "baseline_test_mae": 0.47798386216163635,
+ "gain_vs_baseline_pct": 17.462418657332613,
+ "hours_of_day_beating_baseline": 22,
+ "test_target_mean": 0.905957043170929,
+ "test_target_median": 0.6092000007629395
+}
