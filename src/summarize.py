@@ -115,7 +115,7 @@ def main():
               "error_by_hours_ahead": by_step, "error_by_hour_of_day": by_hour,
               "flatness": flatness(preds, actual)}
     for name, table in tables.items():
-        table.round(4).to_csv(TABLES_DIR / f"{name}.csv", index=False)
+        table.round(6).to_csv(TABLES_DIR / f"{name}.csv", index=False)
 
     summary = {"best_by_val": best.key, "best_test_mae": best.test_mae,
                "baseline_test_mae": float(comparison.set_index("key").loc[BASELINE, "test_mae"]),

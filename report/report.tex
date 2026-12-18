@@ -160,7 +160,7 @@ def split_origins(index):
       "test":  t[first > VAL_END]}
 \end{lstlisting}
 
-\textbf{Hyperparameter tuning.} We tuned the GRU, the smallest and fastest network, whose validation MAE was within 0.002\,kWh of the best network, changing one setting at a time from the default and comparing validation MAE (Table~\ref{tab:tuning}): window length (24, 72, 168, 336\,h), hidden size (128), learning rate ($3\times10^{-4}$), dropout (0.3) and the loss (L1). The two settings that helped were then combined; because a 336-hour model takes about twice as long per epoch, the combined runs used at most 20 epochs with patience 4 (both were stopped early by patience, at 19 and 12 epochs). A full grid search was not run; interactions between settings are therefore untested.
+\textbf{Hyperparameter tuning.} We tuned the GRU, the smallest and fastest network, whose validation MAE was about 0.002\,kWh behind the best network, changing one setting at a time from the default and comparing validation MAE (Table~\ref{tab:tuning}): window length (24, 72, 168, 336\,h), hidden size (128), learning rate ($3\times10^{-4}$), dropout (0.3) and the loss (L1). The two settings that helped were then combined; because a 336-hour model takes about twice as long per epoch, the combined runs used at most 20 epochs with patience 4 (both were stopped early by patience, at 19 and 12 epochs). A full grid search was not run; interactions between settings are therefore untested.
 
 \begin{table}[t]
 \centering
@@ -244,7 +244,7 @@ Ridge regression & 20,184 & 0.467 & 0.428 & 0.584 & +10.5\% & -- \\
 \midrule
 1D CNN & 59,096 & 0.468 & 0.423 & 0.584 & +11.4\% & 0.417 $\pm$ 0.006 \\
 LSTM & 53,016 & 0.463 & 0.424 & 0.586 & +11.4\% & 0.416 $\pm$ 0.008 \\
-GRU & 40,152 & 0.466 & 0.413 & 0.583 & +13.6\% & 0.415 $\pm$ 0.003 \\
+GRU & 40,152 & 0.465 & 0.413 & 0.583 & +13.6\% & 0.416 $\pm$ 0.003 \\
 Transformer & 79,640 & 0.464 & 0.409 & 0.581 & +14.4\% & 0.411 $\pm$ 0.001 \\
 \textbf{GRU, tuned (336\,h, L1)} & 40,152 & \textbf{0.458} & \textbf{0.395} & 0.591 & +17.5\% & 0.394 $\pm$ 0.001 \\
 \bottomrule
